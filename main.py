@@ -2,7 +2,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 #pydantic helps to defne a python calss describing the exact shape of JSON we expect
 from typing import Literal
-
+#literal locks the filed to exact two strings
 
 
 app = FastAPI()
@@ -11,9 +11,11 @@ ORDERS = []
 PORTFOLIO = {"cash": 10000.0, "positions": {}}
 
 
-class BuyOrder(BaseModel):
+class OrderRequest(BaseModel):
     symbol: str
-    quantity: int = Field(gt = 0)# filed gt means greater than zero
+    side: Literal["BUY", "SELL"]
+    quantity: int = Field(gt=0)
+    # filed gt means greater than zero
 
 @app.get("/")
 def home():
@@ -34,16 +36,37 @@ def get_quote(symbol: str):
     # creating an exception is not throwing it
 
 @app.post("/orders", status_code=201)
-def place_buy_order(order : BuyOrder):
+def place_order(order: OrderRequest):
     ticker = order.symbol.upper()
     if ticker not in PRICES:
-        raise HTTPException(status_code = 404, detail = "Symbol not found")
-    total_cost = PRICES[ticker] * order.quantity
-    if total_cost > PORTFOLIO["cash"]:
-        raise HTTPException(status_code = 400, detail = "Insufficient balance")
-    PORTFOLIO["cash"] -= total_cost
-    PORTFOLIO["positions"][ticker] = PORTFOLIO["positions"].get(ticker,0)+ order.quantity
-    receipt = {"symbol": ticker, "quantity": order.quantity,"price": PRICES[ticker], "total_cost": total_cost}
+        raise HTTPException(status_code=404, detail="Symbol not found")
+
+    total = PRICES[ticker] * order.quantity
+
+    if order.side == "BUY":
+        if total > PORTFOLIO["cash"]:
+            raise HTTPException(status_code=400, detail="Insufficient balance")
+        PORTFOLIO["cash"] -= total
+        PORTFOLIO["positions"][ticker] = PORTFOLIO["positions"].get(ticker, 0) + order.quantity
+
+    else:  # SELL
+        owned = PORTFOLIO["positions"].get(ticker, 0)
+        if order.quantity > owned:
+            raise HTTPException(status_code=400, detail="Insufficient shares")
+        PORTFOLIO["cash"] += total
+        remaining = owned - order.quantity
+        if remaining == 0:
+            del PORTFOLIO["positions"][ticker]
+        else:
+            PORTFOLIO["positions"][ticker] = remaining
+
+    receipt = {
+        "symbol": ticker,
+        "side": order.side,
+        "quantity": order.quantity,
+        "price": PRICES[ticker],
+        "total": total,
+    }
     ORDERS.append(receipt)
     return receipt
 
