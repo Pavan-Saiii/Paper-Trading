@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:18
+    container_name: papertrade_pg
+    environment:
+      POSTGRES_USER: trader
+      POSTGRES_PASSWORD: devpassword
+      POSTGRES_DB: papertrade
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+
+volumes:
+  pgdata:

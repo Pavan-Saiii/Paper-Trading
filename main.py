@@ -3,12 +3,17 @@ from pydantic import BaseModel, Field
 #pydantic helps to defne a python calss describing the exact shape of JSON we expect
 from typing import Literal
 #literal locks the filed to exact two strings
+from sqlalchemy import create_engine, text
+
 
 
 app = FastAPI()
 PRICES = {"AAPL": 185.5, "TSLA": 240.0, "NVDA": 130.25}
 ORDERS = []
 PORTFOLIO = {"cash": 10000.0, "positions": {}}
+DATABASE_URL = "postgresql+psycopg://trader:devpassword@localhost:5432/papertrade"
+engine = create_engine(DATABASE_URL)
+
 
 
 class OrderRequest(BaseModel):
@@ -82,3 +87,10 @@ def porfolio():
 @app.get("/orders")
 def orders():
     return ORDERS
+
+@app.get("/db-check")
+def db_check():
+    with engine.connect() as conn:
+        result = conn.execute(text("SELECT current_database()"))
+        db = result.scalar()
+        return {"connected": True, "database": db }
