@@ -3,7 +3,9 @@ from pydantic import BaseModel, Field
 #pydantic helps to defne a python calss describing the exact shape of JSON we expect
 from typing import Literal
 #literal locks the filed to exact two strings
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, text, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column,Session
+#sql alchemy ORM lets PosgreSQL handle as python classes
 
 
 
@@ -15,12 +17,25 @@ DATABASE_URL = "postgresql+psycopg://trader:devpassword@localhost:5432/papertrad
 engine = create_engine(DATABASE_URL)
 
 
+class Base(DeclarativeBase):
+    pass
+
 
 class OrderRequest(BaseModel):
     symbol: str
     side: Literal["BUY", "SELL"]
     quantity: int = Field(gt=0)
     # filed gt means greater than zero
+
+class OrderRow(Base):
+    __tablename__ = "orders"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    symbol: Mapped[str]
+    side: Mapped[str]
+    quantity: Mapped[int]
+    price: Mapped[float]
+    total: Mapped[float]
+Base.metadata.create_all(engine)
 
 @app.get("/")
 def home():
@@ -93,4 +108,4 @@ def db_check():
     with engine.connect() as conn:
         result = conn.execute(text("SELECT current_database()"))
         db = result.scalar()
-        return {"connected": True, "database": db }
+    return {"connected": True, "database": db }
