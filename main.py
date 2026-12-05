@@ -11,8 +11,6 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column,Session
 
 app = FastAPI()
 PRICES = {"AAPL": 185.5, "TSLA": 240.0, "NVDA": 130.25}
-ORDERS = []
-PORTFOLIO = {"cash": 10000.0, "positions": {}}
 DATABASE_URL = "postgresql+psycopg://trader:devpassword@localhost:5432/papertrade"
 engine = create_engine(DATABASE_URL)
 
@@ -35,7 +33,24 @@ class OrderRow(Base):
     quantity: Mapped[int]
     price: Mapped[float]
     total: Mapped[float]
+
+class PortfolioRow(Base):
+    __tablename__ = "portfolios"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cash: Mapped[float]
+
+class PositionRow(Base):
+    __tablename__ = "positions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    symbol: Mapped[str] = mapped_column(unique=True)
+    quantity: Mapped[int]
+
 Base.metadata.create_all(engine)
+
+with Session(engine) as session:
+    if session.get(PortfolioRow,1) is None:
+        session.add(PortfolioRow(id=1, cash = 10000.0))
+        session.commit()
 
 @app.get("/")
 def home():
@@ -63,32 +78,37 @@ def place_order(order: OrderRequest):
 
     total = PRICES[ticker] * order.quantity
 
-    if order.side == "BUY":
-        if total > PORTFOLIO["cash"]:
-            raise HTTPException(status_code=400, detail="Insufficient balance")
-        PORTFOLIO["cash"] -= total
-        PORTFOLIO["positions"][ticker] = PORTFOLIO["positions"].get(ticker, 0) + order.quantity
+    with Session(engine) as session:
+        pf = session.get(PortfolioRow,1)
+        holdings = session.scalar(
+            select(PositionRow).where(PositionRow.symbol == ticker)
+        )
+        if order.side == "BUY":
+            if total > pf.cash:
+                raise HTTPException(status_code=400, detail="Insufficient balance")
+            pf.cash -= total
+            if holdings is None:
+                session.add(PositionRow(symbol = ticker,quantity = order.quantity))
+            else:
+                holdings.quantity += order.quantity
+            
+        else:  # SELL
+            owned = holdings.quantity if holdings else 0
+            if order.quantity > owned:
+                raise HTTPException(status_code=400, detail="Insufficient shares")
+            pf.cash += total
+            remaining = owned - order.quantity
+            if remaining == 0:
+                session.delete(holdings)
+            else:
+                holdings.quantity = remaining
 
-    else:  # SELL
-        owned = PORTFOLIO["positions"].get(ticker, 0)
-        if order.quantity > owned:
-            raise HTTPException(status_code=400, detail="Insufficient shares")
-        PORTFOLIO["cash"] += total
-        remaining = owned - order.quantity
-        if remaining == 0:
-            del PORTFOLIO["positions"][ticker]
-        else:
-            PORTFOLIO["positions"][ticker] = remaining
 
-    receipt = {
-        "symbol": ticker,
-        "side": order.side,
-        "quantity": order.quantity,
-        "price": PRICES[ticker],
-        "total": total,
-    }
-    ORDERS.append(receipt)
-    return receipt
+        new_row = OrderRow(symbol = ticker, quantity = order.quantity, side = order.side, total = total, price = PRICES[ticker])
+        session.add(new_row)
+        session.commit()
+        session.refresh(new_row)
+    return new_row
 
 '''
 error 422 : The request makes on sense
@@ -96,12 +116,20 @@ error 400 : current state of system forbids it
 error 404 : not found
 '''
 @app.get("/portfolio")
-def porfolio():
-    return PORTFOLIO
+def portfolio():
+    with Session(engine) as session:
+        pf = session.get(PortfolioRow,1)
+        holdings = session.scalars(select(PositionRow)).all()
+    return{
+        "cash": pf.cash,
+        "positions":{row.symbol : row.quantity for row in holdings}
+    }
 
-@app.get("/orders")
+@app.get("/orders",)
 def orders():
-    return ORDERS
+    with Session(engine) as session:
+        rows = session.scalars(select(OrderRow)).all()
+    return rows
 
 @app.get("/db-check")
 def db_check():
