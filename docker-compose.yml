@@ -10,6 +10,12 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql
+    
+  redis:
+    image: redis:8-alpine
+    container_name: papertrade_redis
+    ports:
+      - "6379:6379"
 
 volumes:
   pgdata:

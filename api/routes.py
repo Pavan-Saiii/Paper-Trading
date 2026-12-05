@@ -6,7 +6,7 @@ from api.schemas import OrderRequest
 from core.config import PRICES
 from db.models import OrderRow, PortfolioRow, PositionRow
 from db.session import get_db
-
+from db.redis import redis_client
 
 router = APIRouter()
 
@@ -82,3 +82,7 @@ def orders(db: Session = Depends(get_db)):
 def db_check(db: Session = Depends(get_db)):
     db_name = db.execute(text("SELECT current_database()")).scalar()
     return {"connected": True, "database": db_name}
+
+@router.get("/redis-check")
+def redis_check():
+    return {"connected": redis_client.ping()}
