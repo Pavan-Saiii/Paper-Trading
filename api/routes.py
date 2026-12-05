@@ -1,0 +1,83 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
+
+from api.schemas import OrderRequest
+from core.config import PRICES
+from db.models import OrderRow, PortfolioRow, PositionRow
+from db.session import get_db
+
+router = APIRouter()
+
+
+@router.get("/quotes/{symbol}")
+def get_quote(symbol: str):
+    ticker = symbol.upper()
+    if ticker in PRICES:
+        return {"symbol": ticker, "price": PRICES[ticker]}
+    raise HTTPException(status_code=404, detail="Symbol not found")
+
+
+@router.post("/orders", status_code=201)
+def place_order(order: OrderRequest, db: Session = Depends(get_db)):
+    ticker = order.symbol.upper()
+    if ticker not in PRICES:
+        raise HTTPException(status_code=404, detail="Symbol not found")
+
+    total = PRICES[ticker] * order.quantity
+    pf = db.get(PortfolioRow, 1)
+    holdings = db.scalar(
+        select(PositionRow).where(PositionRow.symbol == ticker)
+    )
+
+    if order.side == "BUY":
+        if total > pf.cash:
+            raise HTTPException(status_code=400, detail="Insufficient balance")
+        pf.cash -= total
+        if holdings is None:
+            db.add(PositionRow(symbol=ticker, quantity=order.quantity))
+        else:
+            holdings.quantity += order.quantity
+    else:  # SELL
+        owned = holdings.quantity if holdings else 0
+        if order.quantity > owned:
+            raise HTTPException(status_code=400, detail="Insufficient shares")
+        pf.cash += total
+        remaining = owned - order.quantity
+        if remaining == 0:
+            db.delete(holdings)
+        else:
+            holdings.quantity = remaining
+
+    new_row = OrderRow(
+        symbol=ticker,
+        quantity=order.quantity,
+        side=order.side,
+        total=total,
+        price=PRICES[ticker],
+    )
+    db.add(new_row)
+    db.commit()
+    db.refresh(new_row)
+    return new_row
+
+
+@router.get("/portfolio")
+def portfolio(db: Session = Depends(get_db)):
+    pf = db.get(PortfolioRow, 1)
+    holdings = db.scalars(select(PositionRow)).all()
+    return {
+        "cash": pf.cash,
+        "positions": {row.symbol: row.quantity for row in holdings},
+    }
+
+
+@router.get("/orders")
+def orders(db: Session = Depends(get_db)):
+    return db.scalars(select(OrderRow)).all()
+
+
+@router.get("/db-check")
+def db_check(db: Session = Depends(get_db)):
+    db_name = db.execute(text("SELECT current_database()")).scalar()
+    return {"connected": True, "database": db_name}
