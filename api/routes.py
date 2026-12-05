@@ -7,6 +7,7 @@ from core.config import PRICES
 from db.models import OrderRow, PortfolioRow, PositionRow
 from db.session import get_db
 
+
 router = APIRouter()
 
 
@@ -25,7 +26,7 @@ def place_order(order: OrderRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Symbol not found")
 
     total = PRICES[ticker] * order.quantity
-    pf = db.get(PortfolioRow, 1)
+    pf = db.get(PortfolioRow, 1, with_for_update= True)
     holdings = db.scalar(
         select(PositionRow).where(PositionRow.symbol == ticker)
     )
