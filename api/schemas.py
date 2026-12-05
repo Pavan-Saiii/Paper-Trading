@@ -7,3 +7,11 @@ class OrderRequest(BaseModel):
     symbol: str
     side: Literal["BUY", "SELL"]
     quantity: Decimal = Field(gt=0)
+
+class AlertRequest(BaseModel):
+    symbol: str
+    target_price: Decimal = Field(gt=0)
+    direction: Literal["ABOVE","BELOW"]
+
+class PriceUpdateRequest(BaseModel):
+    price: Decimal = Field(gt=0)

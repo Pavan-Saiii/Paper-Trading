@@ -31,3 +31,12 @@ class PositionRow(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     symbol: Mapped[str] = mapped_column(unique=True)
     quantity: Mapped[Decimal] = mapped_column(Numeric(12,2))
+
+class AlertRow(Base):
+    __tablename__ = "alerts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    symbol: Mapped[str]
+    target_price: Mapped[Decimal] = mapped_column(Numeric(12,2))
+    direction: Mapped[str]
+    triggered: Mapped[bool] = mapped_column(default= False)

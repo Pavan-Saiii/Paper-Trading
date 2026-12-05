@@ -3,9 +3,9 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 from decimal import Decimal
 
-from api.schemas import OrderRequest
+from api.schemas import OrderRequest, AlertRequest, PriceUpdateRequest
 from core.config import PRICES
-from db.models import OrderRow, PortfolioRow, PositionRow
+from db.models import OrderRow, PortfolioRow, PositionRow, AlertRow
 from db.session import get_db
 from db.redis import redis_client as cache
 
@@ -99,3 +99,47 @@ def db_check(db: Session = Depends(get_db)):
 @router.get("/redis-check")
 def redis_check():
     return {"connected": redis_client.ping()}
+
+@router.post("/alerts", status_code= 201)
+def place_alerts(alerts: AlertRequest,db: Session = Depends(get_db)):
+    ticker = alerts.symbol.upper()
+
+    if ticker not in PRICES:
+        raise HTTPException(status_code= 404, detail="Symbol not found")
+    new_row = AlertRow(
+        symbol = ticker,
+        target_price = alerts.target_price,
+        direction = alerts.direction
+    )
+    db.add(new_row)
+    db.commit()
+    db.refresh(new_row)
+    return new_row
+
+@router.get("/alerts")
+def get_alerts(db: Session = Depends(get_db)):
+    return db.scalars(select(AlertRow)).all()
+
+@router.put("/prices/{symbol}")
+def priceupdate(symbol: str, body: PriceUpdateRequest, db:Session = Depends(get_db)):
+    ticker = symbol.upper()
+    if ticker not in PRICES:
+        raise HTTPException(status_code=404, detail="Symbol not found")
+        
+    PRICES[ticker] = body.price
+    cache.delete(f"quote:{ticker}")
+
+    active_alerts = db.scalars(select(AlertRow).where(AlertRow.symbol == ticker, AlertRow.triggered == False).with_for_update()).all()
+    fired = []
+
+    for alert in active_alerts:
+        if (alert.direction == "ABOVE" and body.price >= alert.target_price) or (alert.direction == "BELOW" and body.price <= alert.target_price):
+            alert.triggered = True
+            fired.append(alert)
+    db.commit()
+    return {
+        "symbol": ticker,
+        "new_price": body.price,
+        "triggered_alerts": fired
+    }
+
