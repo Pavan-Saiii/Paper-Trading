@@ -1,4 +1,6 @@
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy import Numeric
+from decimal import Decimal
 
 
 class Base(DeclarativeBase):
@@ -11,16 +13,16 @@ class OrderRow(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     symbol: Mapped[str]
     side: Mapped[str]
-    quantity: Mapped[int]
-    price: Mapped[float]
-    total: Mapped[float]
+    quantity: Mapped[Decimal] = mapped_column(Numeric(12,2))
+    price: Mapped[Decimal] = mapped_column(Numeric(12,2))
+    total: Mapped[Decimal] = mapped_column(Numeric(12,2))
 
 
 class PortfolioRow(Base):
     __tablename__ = "portfolios"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    cash: Mapped[float]
+    cash: Mapped[Decimal] = mapped_column(Numeric(12,2))
 
 
 class PositionRow(Base):
@@ -28,4 +30,4 @@ class PositionRow(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     symbol: Mapped[str] = mapped_column(unique=True)
-    quantity: Mapped[int]
+    quantity: Mapped[Decimal] = mapped_column(Numeric(12,2))
