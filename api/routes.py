@@ -1,12 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
+from decimal import Decimal
 
 from api.schemas import OrderRequest
 from core.config import PRICES
 from db.models import OrderRow, PortfolioRow, PositionRow
 from db.session import get_db
-from db.redis import redis_client
+from db.redis import redis_client as cache
 
 router = APIRouter()
 
@@ -14,9 +15,21 @@ router = APIRouter()
 @router.get("/quotes/{symbol}")
 def get_quote(symbol: str):
     ticker = symbol.upper()
-    if ticker in PRICES:
-        return {"symbol": ticker, "price": PRICES[ticker]}
-    raise HTTPException(status_code=404, detail="Symbol not found")
+    cache_key = f"symbol:{ticker}"
+    cached_price = cache.get(cache_key)
+    if cached_price is not None:
+        return{
+            "quote": ticker,
+            "price": Decimal(cached_price)
+        }
+    if ticker not in PRICES:
+        raise HTTPException(status_code=404, detail="Symbol not found")
+    price = PRICES[ticker]
+    cache.set(cache_key,str(price),ex = 30)
+    return{
+        "quote": ticker,
+        "price": price
+    }
 
 
 @router.post("/orders", status_code=201)
