@@ -1,5 +1,5 @@
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-from sqlalchemy import Numeric
+from sqlalchemy import Numeric, ForeignKey, UniqueConstraint
 from decimal import Decimal
 
 
@@ -11,6 +11,7 @@ class OrderRow(Base):
     __tablename__ = "orders"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     symbol: Mapped[str]
     side: Mapped[str]
     quantity: Mapped[Decimal] = mapped_column(Numeric(12,2))
@@ -22,20 +23,23 @@ class PortfolioRow(Base):
     __tablename__ = "portfolios"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique= True)
     cash: Mapped[Decimal] = mapped_column(Numeric(12,2))
 
 
 class PositionRow(Base):
     __tablename__ = "positions"
+    __table_args__ = (UniqueConstraint("user_id", "symbol"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    symbol: Mapped[str] = mapped_column(unique=True)
-    quantity: Mapped[Decimal] = mapped_column(Numeric(12,2))
-
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    symbol: Mapped[str]
+    quantity: Mapped[Decimal] = mapped_column(Numeric(12, 2))
 class AlertRow(Base):
     __tablename__ = "alerts"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     symbol: Mapped[str]
     target_price: Mapped[Decimal] = mapped_column(Numeric(12,2))
     direction: Mapped[str]

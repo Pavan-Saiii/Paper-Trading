@@ -8,10 +8,6 @@ from db.session import engine
 
 Base.metadata.create_all(engine)
 
-with Session(engine) as session:
-    if session.get(PortfolioRow, 1) is None:
-        session.add(PortfolioRow(id=1, cash=Decimal("10000.00")))
-        session.commit()
 
 app = FastAPI(title="Paper-Trade Engine")
 

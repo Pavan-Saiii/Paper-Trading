@@ -15,6 +15,21 @@ from core.security import hash_password,verify_password, create_access_tokens, d
 router = APIRouter()
 bearer_scheme = HTTPBearer()
 
+def get_current_user(
+    creds: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+    db: Session = Depends(get_db)
+) -> UserRow:
+    try:
+        user_id = decode_access_tokens(creds.credentials)
+    except InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = db.get(UserRow, user_id)
+    if user is None:
+        raise HTTPException(status_code=401, detail="User not found")
+
+    return user
+
 @router.get("/quotes/{symbol}")
 def get_quote(symbol: str):
     ticker = symbol.upper()
@@ -36,15 +51,19 @@ def get_quote(symbol: str):
 
 
 @router.post("/orders", status_code=201)
-def place_order(order: OrderRequest, db: Session = Depends(get_db)):
+def place_order(order: OrderRequest, db: Session = Depends(get_db),current_user: UserRow = Depends(get_current_user)):
     ticker = order.symbol.upper()
     if ticker not in PRICES:
         raise HTTPException(status_code=404, detail="Symbol not found")
 
     total = PRICES[ticker] * order.quantity
-    pf = db.get(PortfolioRow, 1, with_for_update= True)
+    pf = db.scalar(
+        select(PortfolioRow)
+        .where(PortfolioRow.user_id == current_user.id)
+        .with_for_update()
+    )
     holdings = db.scalar(
-        select(PositionRow).where(PositionRow.symbol == ticker)
+        select(PositionRow).where(PositionRow.user_id == current_user.id, PositionRow.symbol == ticker)
     )
 
     if order.side == "BUY":
@@ -52,7 +71,7 @@ def place_order(order: OrderRequest, db: Session = Depends(get_db)):
             raise HTTPException(status_code=400, detail="Insufficient balance")
         pf.cash -= total
         if holdings is None:
-            db.add(PositionRow(symbol=ticker, quantity=order.quantity))
+            db.add(PositionRow(user_id=current_user.id, symbol=ticker, quantity=order.quantity))
         else:
             holdings.quantity += order.quantity
     else:  # SELL
@@ -67,6 +86,7 @@ def place_order(order: OrderRequest, db: Session = Depends(get_db)):
             holdings.quantity = remaining
 
     new_row = OrderRow(
+        user_id=current_user.id,
         symbol=ticker,
         quantity=order.quantity,
         side=order.side,
@@ -80,9 +100,11 @@ def place_order(order: OrderRequest, db: Session = Depends(get_db)):
 
 
 @router.get("/portfolio")
-def portfolio(db: Session = Depends(get_db)):
-    pf = db.get(PortfolioRow, 1)
-    holdings = db.scalars(select(PositionRow)).all()
+def portfolio(current_user: UserRow = Depends(get_current_user),db: Session = Depends(get_db)):
+    pf = db.scalar(select(PortfolioRow).where(PortfolioRow.user_id == current_user.id))
+    holdings = db.scalars(
+        select(PositionRow).where(PositionRow.user_id == current_user.id)
+        ).all()
     return {
         "cash": pf.cash,
         "positions": {row.symbol: row.quantity for row in holdings},
@@ -90,8 +112,8 @@ def portfolio(db: Session = Depends(get_db)):
 
 
 @router.get("/orders")
-def orders(db: Session = Depends(get_db)):
-    return db.scalars(select(OrderRow)).all()
+def orders(current_user: UserRow = Depends(get_current_user),db: Session = Depends(get_db)):
+    return db.scalars(select(OrderRow).where(user_id == current_user.id)).all()
 
 
 @router.get("/db-check")
@@ -104,7 +126,7 @@ def redis_check():
     return {"connected": redis_client.ping()}
 
 @router.post("/alerts", status_code= 201)
-def place_alerts(alerts: AlertRequest,db: Session = Depends(get_db)):
+def place_alerts(alerts: AlertRequest, current_user: UserRow = Depends(get_current_user), db: Session = Depends(get_db)):
     ticker = alerts.symbol.upper()
 
     if ticker not in PRICES:
@@ -112,7 +134,8 @@ def place_alerts(alerts: AlertRequest,db: Session = Depends(get_db)):
     new_row = AlertRow(
         symbol = ticker,
         target_price = alerts.target_price,
-        direction = alerts.direction
+        direction = alerts.direction,
+        user_id = current_user.id
     )
     db.add(new_row)
     db.commit()
@@ -120,8 +143,8 @@ def place_alerts(alerts: AlertRequest,db: Session = Depends(get_db)):
     return new_row
 
 @router.get("/alerts")
-def get_alerts(db: Session = Depends(get_db)):
-    return db.scalars(select(AlertRow)).all()
+def get_alerts(current_user: UserRow = Depends(get_current_user),db: Session = Depends(get_db)):
+    return db.scalars(select(AlertRow).where(user_id == current_user.id)).all()
 
 @router.put("/prices/{symbol}")
 def priceupdate(symbol: str, body: PriceUpdateRequest, db:Session = Depends(get_db)):
@@ -158,25 +181,13 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
     )
 
     db.add(user)
+    db.flush()
+    db.add(PortfolioRow(user_id = user.id, cash = Decimal("10000")))
     db.commit()
     db.refresh(user)
     
     return {"id": user.id, "email": user.email}
 
-def get_current_user(
-    creds: HTTPAuthorizationCredentials = Depends(bearer_scheme),
-    db: Session = Depends(get_db)
-) -> UserRow:
-    try:
-        user_id = decode_access_tokens(creds.credentials)
-    except InvalidTokenError:
-        raise HTTPException(status_code=401, detail="Invalid or expired token")
-    
-    user = db.get(UserRow, user_id)
-    if user is None:
-        raise HTTPException(status_code=401, detail="User not found")
-
-    return user
 
 @router.post("/auth/login")
 def login(body: LoginRequest, db: Session = Depends(get_db)):
