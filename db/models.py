@@ -40,3 +40,10 @@ class AlertRow(Base):
     target_price: Mapped[Decimal] = mapped_column(Numeric(12,2))
     direction: Mapped[str]
     triggered: Mapped[bool] = mapped_column(default= False)
+
+class UserRow(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(unique=True, index= True)
+    hashed_password: Mapped[str]

@@ -15,3 +15,7 @@ class AlertRequest(BaseModel):
 
 class PriceUpdateRequest(BaseModel):
     price: Decimal = Field(gt=0)
+
+class RegisterRequest(BaseModel):
+    email: str
+    password: str = Field(min_length=8)

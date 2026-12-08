@@ -3,11 +3,12 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 from decimal import Decimal
 
-from api.schemas import OrderRequest, AlertRequest, PriceUpdateRequest
+from api.schemas import OrderRequest, AlertRequest, PriceUpdateRequest, RegisterRequest
 from core.config import PRICES
-from db.models import OrderRow, PortfolioRow, PositionRow, AlertRow
+from db.models import OrderRow, PortfolioRow, PositionRow, AlertRow, UserRow
 from db.session import get_db
 from db.redis import redis_client as cache
+from core.security import hash_password,verify_password
 
 router = APIRouter()
 
@@ -143,3 +144,19 @@ def priceupdate(symbol: str, body: PriceUpdateRequest, db:Session = Depends(get_
         "triggered_alerts": fired
     }
 
+@router.post("/auth/register", status_code= 201)
+def register(body: RegisterRequest, db: Session = Depends(get_db)):
+    existing = db.scalar(select(UserRow).where(UserRow.email == body.email))
+    if existing is not None:
+        raise HTTPException(status_code= 409, detail="Email already registered")
+
+    user = UserRow(
+        email = body.email,
+        hashed_password = hash_password(body.password)
+    )
+
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    
+    return {"id": user.id, "email": user.email}
