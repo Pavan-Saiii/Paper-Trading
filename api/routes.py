@@ -2,16 +2,18 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 from decimal import Decimal
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from jwt.exceptions import InvalidTokenError
 
-from api.schemas import OrderRequest, AlertRequest, PriceUpdateRequest, RegisterRequest
-from core.config import PRICES
+from api.schemas import OrderRequest, AlertRequest, PriceUpdateRequest, RegisterRequest, LoginRequest
+from core.config import PRICES, SECRET_KEY
 from db.models import OrderRow, PortfolioRow, PositionRow, AlertRow, UserRow
 from db.session import get_db
 from db.redis import redis_client as cache
-from core.security import hash_password,verify_password
+from core.security import hash_password,verify_password, create_access_tokens, decode_access_tokens
 
 router = APIRouter()
-
+bearer_scheme = HTTPBearer()
 
 @router.get("/quotes/{symbol}")
 def get_quote(symbol: str):
@@ -160,3 +162,39 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
     db.refresh(user)
     
     return {"id": user.id, "email": user.email}
+
+def get_current_user(
+    creds: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+    db: Session = Depends(get_db)
+) -> UserRow:
+    try:
+        user_id = decode_access_tokens(creds.credentials)
+    except InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = db.get(UserRow, user_id)
+    if user is None:
+        raise HTTPException(status_code=401, detail="User not found")
+
+    return user
+
+@router.post("/auth/login")
+def login(body: LoginRequest, db: Session = Depends(get_db)):
+    user = db.scalar(select(UserRow).where(UserRow.email==body.email))
+
+    if user is None or not verify_password(body.password, user.hashed_password):
+        raise HTTPException(status_code=401, detail= "Invalid email or password")
+
+    token = create_access_tokens(user.id)
+    return {
+        "access_token": token,
+        "token_type": "bearer"
+    }
+
+@router.get("/auth/me")
+def read_me(current_user: UserRow = Depends(get_current_user)):
+    return{
+        "id": current_user.id,
+        "email": current_user.email
+    }
+    

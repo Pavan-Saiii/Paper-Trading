@@ -8,3 +8,7 @@ PRICES = {
     "TSLA": Decimal("240.0"),
     "NVDA": Decimal("130.25")
 }
+
+SECRET_KEY = "qwertyuiop[]\;lkjhgfdseazxcvbnmk"
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 5
