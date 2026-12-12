@@ -1,7 +1,8 @@
 from decimal import Decimal
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field
 
-DATABASE_URL = "postgresql+psycopg://trader:devpassword@localhost:5432/papertrade"
-REDIS_URL = "redis://localhost:6379/0"
+
 
 PRICES = {
     "AAPL": Decimal("185.5"),
@@ -9,6 +10,14 @@ PRICES = {
     "NVDA": Decimal("130.25")
 }
 
-SECRET_KEY = "qwertyuiop[]\;lkjhgfdseazxcvbnmk"
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 5
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file = ".env", extra= "ignore")
+
+    database_url: str
+    redis_url: str
+    secret_key: str = Field(min_length = 32)
+    algorithm: str = "HS256"
+    access_token_expire_minutes: int = 30
+
+settings = Settings()
+
