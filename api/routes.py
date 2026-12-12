@@ -6,10 +6,10 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt.exceptions import InvalidTokenError
 
 from api.schemas import OrderRequest, AlertRequest, PriceUpdateRequest, RegisterRequest, LoginRequest
-from core.config import PRICES, SECRET_KEY
+from core.config import PRICES, settings
 from db.models import OrderRow, PortfolioRow, PositionRow, AlertRow, UserRow
 from db.session import get_db
-from db.redis import redis_client as cache
+from db.redis import redis_client
 from core.security import hash_password,verify_password, create_access_tokens, decode_access_tokens
 
 router = APIRouter()
