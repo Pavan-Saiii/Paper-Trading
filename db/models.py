@@ -1,6 +1,7 @@
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-from sqlalchemy import Numeric, ForeignKey, UniqueConstraint
+from sqlalchemy import Numeric, ForeignKey, UniqueConstraint,func,DateTime
 from decimal import Decimal
+import datetime
 
 
 class Base(DeclarativeBase):
@@ -17,6 +18,7 @@ class OrderRow(Base):
     quantity: Mapped[Decimal] = mapped_column(Numeric(12,2))
     price: Mapped[Decimal] = mapped_column(Numeric(12,2))
     total: Mapped[Decimal] = mapped_column(Numeric(12,2))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone= True),server_default=func.now())
 
 
 class PortfolioRow(Base):

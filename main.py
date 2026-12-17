@@ -6,8 +6,6 @@ from api.routes import router
 from db.models import Base, PortfolioRow
 from db.session import engine
 
-Base.metadata.create_all(engine)
-
 
 app = FastAPI(title="Paper-Trade Engine")
 
