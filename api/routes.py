@@ -6,11 +6,12 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt.exceptions import InvalidTokenError
 
 from api.schemas import OrderRequest, AlertRequest, PriceUpdateRequest, RegisterRequest, LoginRequest
-from core.config import PRICES, settings
+from core.config import settings
 from db.models import OrderRow, PortfolioRow, PositionRow, AlertRow, UserRow
 from db.session import get_db
 from db.redis import redis_client
 from core.security import hash_password,verify_password, create_access_tokens, decode_access_tokens
+from services.market_data import fetch_live_price,SymbolNotFoundError,MarketFeedUnavailableError,get_quote
 
 router = APIRouter()
 bearer_scheme = HTTPBearer()
@@ -31,32 +32,32 @@ def get_current_user(
     return user
 
 @router.get("/quotes/{symbol}")
-def get_quote(symbol: str):
-    ticker = symbol.upper()
-    cache_key = f"symbol:{ticker}"
-    cached_price = cache.get(cache_key)
-    if cached_price is not None:
-        return{
-            "quote": ticker,
-            "price": Decimal(cached_price)
-        }
-    if ticker not in PRICES:
-        raise HTTPException(status_code=404, detail="Symbol not found")
-    price = PRICES[ticker]
-    cache.set(cache_key,str(price),ex = 30)
-    return{
-        "quote": ticker,
-        "price": price
+def read_quote(symbol: str):
+    try:
+       ticker, price, source = get_quote(symbol,allow_stale=True)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except MarketFeedUnavailableError as exc:
+        raise HTTPException(status_code=503,detail=str(exc))
+    return {
+        "symbol": ticker,
+        "price": price,
+        "currency": "INR",
+        "source": source
     }
 
 
 @router.post("/orders", status_code=201)
 def place_order(order: OrderRequest, db: Session = Depends(get_db),current_user: UserRow = Depends(get_current_user)):
     ticker = order.symbol.upper()
-    if ticker not in PRICES:
-        raise HTTPException(status_code=404, detail="Symbol not found")
-
-    total = PRICES[ticker] * order.quantity
+    try:
+        ticker, price, _ = get_quote(order.symbol,allow_stale= False)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404,detail= str(exc))
+    except MarketFeedUnavailableError as exc:
+        raise HTTPException(status_code=503,detail=str(exc))
+    
+    total = price * order.quantity
     pf = db.scalar(
         select(PortfolioRow)
         .where(PortfolioRow.user_id == current_user.id)
@@ -78,7 +79,7 @@ def place_order(order: OrderRequest, db: Session = Depends(get_db),current_user:
         owned = holdings.quantity if holdings else 0
         if order.quantity > owned:
             raise HTTPException(status_code=400, detail="Insufficient shares")
-        pf.cash += total
+        pf.cash += total3
         remaining = owned - order.quantity
         if remaining == 0:
             db.delete(holdings)
@@ -91,7 +92,7 @@ def place_order(order: OrderRequest, db: Session = Depends(get_db),current_user:
         quantity=order.quantity,
         side=order.side,
         total=total,
-        price=PRICES[ticker],
+        price=price
     )
     db.add(new_row)
     db.commit()
