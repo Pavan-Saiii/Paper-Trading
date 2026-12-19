@@ -1,7 +1,7 @@
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-from sqlalchemy import Numeric, ForeignKey, UniqueConstraint,func,DateTime
+from sqlalchemy import Numeric, ForeignKey, UniqueConstraint,func,DateTime,String
 from decimal import Decimal
-import datetime
+from datetime import datetime
 
 
 class Base(DeclarativeBase):
@@ -16,9 +16,22 @@ class OrderRow(Base):
     symbol: Mapped[str]
     side: Mapped[str]
     quantity: Mapped[Decimal] = mapped_column(Numeric(12,2))
-    price: Mapped[Decimal] = mapped_column(Numeric(12,2))
-    total: Mapped[Decimal] = mapped_column(Numeric(12,2))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone= True),server_default=func.now())
+    order_type: Mapped[str] = mapped_column(String(10), server_default="MARKET")
+    status: Mapped[str] = mapped_column(
+        String(20), server_default="FILLED", index=True
+    )
+    limit_price: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 2), nullable=True
+    )
+    price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    total: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    filled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+    DateTime(timezone=True),
+    server_default=func.now(),
+    )
 
 
 class PortfolioRow(Base):
@@ -27,6 +40,7 @@ class PortfolioRow(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique= True)
     cash: Mapped[Decimal] = mapped_column(Numeric(12,2))
+    reserved_cash: Mapped[Decimal] = mapped_column(Numeric(12,2),default=Decimal("0.00"),server_default="0.00")
 
 
 class PositionRow(Base):
@@ -37,6 +51,12 @@ class PositionRow(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     symbol: Mapped[str]
     quantity: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    reserved_quantity: Mapped[int] = mapped_column(
+        default=0,
+        server_default="0",
+    )
+
+
 class AlertRow(Base):
     __tablename__ = "alerts"
 

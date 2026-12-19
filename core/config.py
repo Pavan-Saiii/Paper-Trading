@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     market_data_base_url: str = "https://query1.finance.yahoo.com/v8/finance/chart"
     quote_cache_ttl_seconds: int = 30
     stale_cache_ttl_seconds: int = 3600
-
+    matcher_poll_interval_seconds: int = 5
 
 settings = Settings()
 
